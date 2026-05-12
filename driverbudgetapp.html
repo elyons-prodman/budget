@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Driver Budget Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0f1117;
+  --surface: #181c27;
+  --surface2: #1e2435;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.12);
+  --text: #f0f2f8;
+  --muted: #7a8099;
+  --accent: #4f8eff;
+  --accent2: #2ecc8a;
+  --warn: #f5a623;
+  --danger: #ff5252;
+  --font-head: 'Syne', sans-serif;
+  --font-mono: 'DM Mono', monospace;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 15px; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  min-height: 100vh;
+  line-height: 1.6;
+}
+
+/* Layout */
+.shell { display: flex; min-height: 100vh; }
+.sidebar {
+  width: 220px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+.main { flex: 1; min-width: 0; padding: 2rem 2.5rem; overflow-x: hidden; }
+
+/* Sidebar */
+.logo {
+  padding: 1.5rem 1.25rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.logo-title {
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent);
+  line-height: 1.3;
+}
+.logo-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.nav { padding: 1rem 0; flex: 1; }
+.nav-label {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0 1.25rem;
+  margin: 1rem 0 0.5rem;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 1.25rem;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+  border-left: 2px solid transparent;
+  transition: all .15s;
+}
+.nav-item:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+.nav-item.active { color: var(--accent); border-left-color: var(--accent); background: rgba(79,142,255,0.06); }
+.nav-icon { font-size: 14px; width: 16px; text-align: center; }
+
+.sidebar-footer {
+  padding: 1rem 1.25rem;
+  border-top: 1px solid var(--border);
+  font-size: 10px;
+  color: var(--muted);
+}
+.last-updated { font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+/* Page header */
+.page-header { margin-bottom: 2rem; }
+.page-title {
+  font-family: var(--font-head);
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--text);
+}
+.page-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+/* Section */
+.section { display: none; }
+.section.active { display: block; }
+
+/* KPI grid */
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 1.5rem; }
+.kpi {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.1rem 1.25rem;
+  position: relative;
+  overflow: hidden;
+}
+.kpi::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--accent);
+}
+.kpi.green::before { background: var(--accent2); }
+.kpi.warn::before { background: var(--warn); }
+.kpi.danger::before { background: var(--danger); }
+.kpi-label { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.kpi-val { font-family: var(--font-head); font-size: 26px; font-weight: 700; color: var(--text); }
+.kpi-sub { font-size: 10px; color: var(--muted); margin-top: 4px; }
+.kpi-sub.up { color: var(--accent2); }
+.kpi-sub.down { color: var(--danger); }
+
+/* Cards */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+.card-header { margin-bottom: 1rem; }
+.card-title { font-family: var(--font-head); font-size: 14px; font-weight: 700; color: var(--text); }
+.card-desc { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+
+/* Chart wrapper */
+.chart-wrap { position: relative; width: 100%; }
+
+/* Tables */
+.tbl-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { text-align: left; padding: 8px 12px; color: var(--muted); border-bottom: 1px solid var(--border); font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase; font-weight: 400; }
+td { padding: 10px 12px; border-bottom: 1px solid var(--border); color: var(--text); }
+tr:last-child td { border-bottom: none; }
+tbody tr:hover td { background: rgba(255,255,255,0.02); }
+.td-right { text-align: right; }
+.badge {
+  display: inline-block;
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(79,142,255,0.12);
+  color: var(--accent);
+  border: 1px solid rgba(79,142,255,0.2);
+  font-family: var(--font-mono);
+}
+.badge.green { background: rgba(46,204,138,0.1); color: var(--accent2); border-color: rgba(46,204,138,0.2); }
+.badge.warn { background: rgba(245,166,35,0.1); color: var(--warn); border-color: rgba(245,166,35,0.2); }
+.badge.danger { background: rgba(255,82,82,0.1); color: var(--danger); border-color: rgba(255,82,82,0.2); }
+.gas-val { color: var(--accent); }
+.food-val { color: var(--accent2); }
+.total-val { color: var(--text); font-weight: 500; }
+.over { color: var(--danger); }
+.under { color: var(--accent2); }
+
+/* Legend */
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; font-size: 11px; color: var(--muted); }
+.legend span { display: flex; align-items: center; gap: 6px; }
+.ldot { width: 10px; height: 10px; border-radius: 2px; }
+
+/* Week / month selector */
+.selector { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1rem; }
+.sel-btn {
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border2);
+  background: transparent;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--muted);
+  cursor: pointer;
+  transition: all .15s;
+}
+.sel-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+.sel-btn.active { background: rgba(79,142,255,0.12); color: var(--accent); border-color: rgba(79,142,255,0.35); }
+
+/* Gauge */
+.gauge-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 1rem 0; }
+.gauge-lbl { font-size: 12px; text-align: center; }
+
+/* Form styles */
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-group.full { grid-column: 1 / -1; }
+label { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+input, select, textarea {
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-family: var(--font-mono);
+  color: var(--text);
+  width: 100%;
+  transition: border-color .15s;
+  outline: none;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+select option { background: var(--surface2); }
+.btn {
+  padding: 11px 24px;
+  border-radius: 8px;
+  border: none;
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .15s;
+}
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: #6ba3ff; }
+.btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border2); }
+.btn-ghost:hover { color: var(--text); border-color: var(--border2); }
+.btn-danger-ghost { background: transparent; color: var(--danger); border: 1px solid rgba(255,82,82,0.2); font-size: 11px; padding: 5px 10px; }
+.btn-danger-ghost:hover { background: rgba(255,82,82,0.08); }
+.form-actions { display: flex; gap: 10px; margin-top: 1rem; }
+.toast {
+  position: fixed; bottom: 2rem; right: 2rem;
+  background: var(--accent2); color: #fff;
+  padding: 12px 20px; border-radius: 8px;
+  font-size: 13px; font-family: var(--font-head); font-weight: 700;
+  display: none; z-index: 999;
+  animation: slideup .2s ease;
+}
+@keyframes slideup { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* Filters */
+.driver-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1rem; }
+
+/* Misc */
+.divider { border: none; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.empty { padding: 2rem; text-align: center; color: var(--muted); font-size: 12px; }
+.flag { font-size: 11px; color: var(--warn); }
+.calc-result { background: var(--surface2); border-radius: 8px; padding: 1rem 1.25rem; margin-top: 12px; display: none; }
+.calc-row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 13px; border-bottom: 1px solid var(--border); }
+.calc-row:last-child { border: none; font-size: 15px; font-family: var(--font-head); font-weight: 700; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+
+/* Mobile */
+@media (max-width: 768px) {
+  .sidebar { display: none; }
+  .main { padding: 1rem 1.25rem; }
+  .grid2 { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: 1fr; }
+  .kpi-grid { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <!-- Sidebar -->
+  <nav class="sidebar">
+    <div class="logo">
+      <div class="logo-title">Driver Budget<br>Tracker</div>
+      <div class="logo-sub">Montana Routes · 2026</div>
+    </div>
+    <div class="nav">
+      <div class="nav-label">Dashboard</div>
+      <div class="nav-item active" onclick="goto('weekly',this)"><span class="nav-icon">📅</span> This Week</div>
+      <div class="nav-item" onclick="goto('monthly',this)"><span class="nav-icon">📆</span> This Month</div>
+      <div class="nav-item" onclick="goto('alltime',this)"><span class="nav-icon">📊</span> All Time</div>
+      <div class="nav-label">Detail</div>
+      <div class="nav-item" onclick="goto('drivers',this)"><span class="nav-icon">👤</span> Drivers</div>
+      <div class="nav-item" onclick="goto('maintenance',this)"><span class="nav-icon">🔧</span> Maintenance</div>
+      <div class="nav-label">Tools</div>
+      <div class="nav-item" onclick="goto('entry',this)"><span class="nav-icon">➕</span> Add Purchase</div>
+      <div class="nav-item" onclick="goto('calculator',this)"><span class="nav-icon">🧮</span> Route Calc</div>
+    </div>
+    <div class="sidebar-footer">
+      <div>Driver Budget Tracker v1.0</div>
+      <div class="last-updated" id="lastUpdated">Data from monday.com export</div>
+    </div>
+  </nav>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- WEEKLY -->
+    <div id="sec-weekly" class="section active">
+      <div class="page-header">
+        <div class="page-title">This Week</div>
+        <div class="page-sub">Select any week to drill in · $808/week target</div>
+      </div>
+      <div class="selector" id="weekBtns"></div>
+      <div class="kpi-grid" id="weekKpis"></div>
+      <div class="grid2">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title" id="weekChartTitle">Driver breakdown</div>
+            <div class="card-desc">Gas + food per driver</div>
+          </div>
+          <div class="legend">
+            <span><span class="ldot" style="background:#4f8eff"></span>Gas</span>
+            <span><span class="ldot" style="background:#2ecc8a"></span>Food/Allow.</span>
+          </div>
+          <div class="chart-wrap" style="height:200px"><canvas id="weekDriverChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Budget gauge</div>
+            <div class="card-desc">vs $808/week target</div>
+          </div>
+          <div class="gauge-wrap">
+            <svg id="weekGaugeSvg" viewBox="0 0 220 120" width="190">
+              <path d="M20 110 A90 90 0 0 1 200 110" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="16" stroke-linecap="round"/>
+              <path id="weekGaugeArc" d="M20 110 A90 90 0 0 1 200 110" fill="none" stroke="#2ecc8a" stroke-width="16" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="283"/>
+              <text id="weekGaugePct" x="110" y="92" text-anchor="middle" font-size="24" font-weight="700" fill="#f0f2f8" font-family="Syne,sans-serif">0%</text>
+              <text id="weekGaugeAmt" x="110" y="110" text-anchor="middle" font-size="11" fill="#7a8099" font-family="DM Mono,monospace">$0 / $808</text>
+              <text x="22" y="125" font-size="10" fill="#7a8099" font-family="DM Mono,monospace">$0</text>
+              <text x="168" y="125" font-size="10" fill="#7a8099" font-family="DM Mono,monospace">$808</text>
+            </svg>
+            <div class="gauge-lbl" id="weekGaugeLbl"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Purchase entries</div>
+          <div class="card-desc" id="weekTableDesc">All receipts for selected week</div>
+        </div>
+        <div class="tbl-wrap">
+          <table><thead><tr><th>Date</th><th>Driver</th><th>Description</th><th class="td-right">Gas</th><th class="td-right">Food</th><th class="td-right">Total</th><th></th></tr></thead>
+          <tbody id="weekTableBody"></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- MONTHLY -->
+    <div id="sec-monthly" class="section">
+      <div class="page-header">
+        <div class="page-title">This Month</div>
+        <div class="page-sub">Monthly totals vs $3,500 budget target</div>
+      </div>
+      <div class="selector" id="monthBtns"></div>
+      <div class="kpi-grid" id="monthKpis"></div>
+      <div class="grid2">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title" id="monthChartTitle">Driver breakdown</div>
+            <div class="card-desc">Gas + food this month</div>
+          </div>
+          <div class="legend">
+            <span><span class="ldot" style="background:#4f8eff"></span>Gas</span>
+            <span><span class="ldot" style="background:#2ecc8a"></span>Food/Allow.</span>
+          </div>
+          <div class="chart-wrap" style="height:200px"><canvas id="monthDriverChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Budget gauge</div>
+            <div class="card-desc">vs $3,500/month target</div>
+          </div>
+          <div class="gauge-wrap">
+            <svg viewBox="0 0 220 120" width="190">
+              <path d="M20 110 A90 90 0 0 1 200 110" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="16" stroke-linecap="round"/>
+              <path id="monthGaugeArc" d="M20 110 A90 90 0 0 1 200 110" fill="none" stroke="#2ecc8a" stroke-width="16" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="283"/>
+              <text id="monthGaugePct" x="110" y="92" text-anchor="middle" font-size="24" font-weight="700" fill="#f0f2f8" font-family="Syne,sans-serif">0%</text>
+              <text id="monthGaugeAmt" x="110" y="110" text-anchor="middle" font-size="11" fill="#7a8099" font-family="DM Mono,monospace">$0 / $3,500</text>
+              <text x="22" y="125" font-size="10" fill="#7a8099" font-family="DM Mono,monospace">$0</text>
+              <text x="155" y="125" font-size="10" fill="#7a8099" font-family="DM Mono,monospace">$3,500</text>
+            </svg>
+            <div class="gauge-lbl" id="monthGaugeLbl"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Weekly breakdown within month</div>
+          <div class="card-desc">How spend distributed across weeks · $808/week target</div>
+        </div>
+        <div class="tbl-wrap">
+          <table><thead><tr><th>Week</th><th class="td-right">Gas</th><th class="td-right">Food</th><th class="td-right">Total</th><th class="td-right">vs $808</th></tr></thead>
+          <tbody id="monthWeekBody"></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ALL TIME -->
+    <div id="sec-alltime" class="section">
+      <div class="page-header">
+        <div class="page-title">All Time</div>
+        <div class="page-sub">Complete history · Feb 2026 – present</div>
+      </div>
+      <div class="kpi-grid" id="alltimeKpis"></div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Monthly spending vs $3,500 target</div>
+        </div>
+        <div class="legend">
+          <span><span class="ldot" style="background:#4f8eff"></span>Gas</span>
+          <span><span class="ldot" style="background:#2ecc8a"></span>Food/Allow.</span>
+          <span><span class="ldot" style="background:#f5a623;border-radius:0"></span>Target</span>
+        </div>
+        <div class="chart-wrap" style="height:260px"><canvas id="historyChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">All weekly totals</div>
+          <div class="card-desc">Every work week · dashed line = $808 target</div>
+        </div>
+        <div class="chart-wrap" style="height:200px"><canvas id="allWeeklyChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Month-by-month summary</div>
+        </div>
+        <div class="tbl-wrap">
+          <table><thead><tr><th>Month</th><th class="td-right">Gas</th><th class="td-right">Food/Allow.</th><th class="td-right">Total</th><th class="td-right">vs $3,500</th><th class="td-right">Status</th></tr></thead>
+          <tbody id="alltimeBody"></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- DRIVERS -->
+    <div id="sec-drivers" class="section">
+      <div class="page-header">
+        <div class="page-title">Driver Breakdown</div>
+        <div class="page-sub">All-time spend per driver</div>
+      </div>
+      <div class="kpi-grid" id="driverKpis"></div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Spending by driver — all time</div>
+        </div>
+        <div class="legend">
+          <span><span class="ldot" style="background:#4f8eff"></span>Gas</span>
+          <span><span class="ldot" style="background:#2ecc8a"></span>Food/Allow.</span>
+        </div>
+        <div class="chart-wrap" style="height:260px"><canvas id="driverChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Driver summary table</div>
+        </div>
+        <div class="tbl-wrap">
+          <table><thead><tr><th>Driver</th><th class="td-right">Gas</th><th class="td-right">Food/Allow.</th><th class="td-right">Total</th><th class="td-right">% of spend</th></tr></thead>
+          <tbody id="driverTableBody"></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAINTENANCE -->
+    <div id="sec-maintenance" class="section">
+      <div class="page-header">
+        <div class="page-title">Maintenance</div>
+        <div class="page-sub">Vehicle service records · FLOTE column</div>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi danger"><div class="kpi-label">Total maintenance</div><div class="kpi-val">$3,081</div><div class="kpi-sub">Apr 7 – May 4, 2026</div></div>
+        <div class="kpi danger"><div class="kpi-label">Biggest expense</div><div class="kpi-val">$992</div><div class="kpi-sub">Tires — 3500 van</div></div>
+        <div class="kpi"><div class="kpi-label">Services logged</div><div class="kpi-val">6</div></div>
+        <div class="kpi warn"><div class="kpi-label">Avg per service</div><div class="kpi-val">$514</div></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">Cost by vehicle</div></div>
+        <div class="chart-wrap" style="height:180px"><canvas id="maintChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">Service history</div></div>
+        <div class="tbl-wrap">
+          <table><thead><tr><th>Date</th><th>Van</th><th>Service</th><th class="td-right">Cost</th></tr></thead>
+          <tbody>
+            <tr><td>Apr 7</td><td><span class="badge danger">3500</span></td><td>New tires</td><td class="td-right" style="color:var(--danger);font-weight:500">$991.81</td></tr>
+            <tr><td>Apr 9</td><td><span class="badge">3500</span></td><td>Oil change</td><td class="td-right total-val">$179.70</td></tr>
+            <tr><td>Apr 28</td><td><span class="badge warn">New 2500</span></td><td>Diagnosis check</td><td class="td-right total-val">$92.23</td></tr>
+            <tr><td>Apr 30</td><td><span class="badge">604 2500</span></td><td>Pro master service</td><td class="td-right total-val">$368.00</td></tr>
+            <tr><td>May 4</td><td><span class="badge danger">New 2500</span></td><td>Sharp Automotive</td><td class="td-right" style="color:var(--danger);font-weight:500">$537.66</td></tr>
+            <tr><td>—</td><td><span class="badge warn">CRV</span></td><td>CRV tires</td><td class="td-right" style="color:var(--danger);font-weight:500">$911.88</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADD PURCHASE -->
+    <div id="sec-entry" class="section">
+      <div class="page-header">
+        <div class="page-title">Add Purchase</div>
+        <div class="page-sub">Log a new driver expense · one row per receipt</div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">New entry</div><div class="card-desc">Fill in the receipt details below</div></div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Purchase date *</label>
+            <input type="date" id="f-date">
+          </div>
+          <div class="form-group">
+            <label>Driver *</label>
+            <select id="f-driver">
+              <option value="">Select driver…</option>
+              <option>EM</option><option>HM</option><option>TH</option>
+              <option>HB</option><option>TR</option><option>EL</option>
+              <option>BS</option><option>Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Gas amount ($)</label>
+            <input type="number" id="f-gas" placeholder="0.00" step="0.01" min="0">
+          </div>
+          <div class="form-group">
+            <label>Food / allowance ($)</label>
+            <input type="number" id="f-food" placeholder="0.00" step="0.01" min="0">
+          </div>
+          <div class="form-group">
+            <label>Van used</label>
+            <select id="f-van">
+              <option value="">Select van…</option>
+              <option>3500</option><option>New 2500</option>
+              <option>604 2500</option><option>CRV</option><option>Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Category</label>
+            <select id="f-cat">
+              <option value="daily">Daily purchase</option>
+              <option value="maintenance">Maintenance (FLOTE)</option>
+            </select>
+          </div>
+          <div class="form-group full">
+            <label>Description *</label>
+            <input type="text" id="f-desc" placeholder="e.g. Gas $45.20 + food $8.50 — Helena run">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" onclick="submitEntry()">Save Entry</button>
+          <button class="btn btn-ghost" onclick="clearForm()">Clear</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Recent entries</div>
+          <div class="card-desc">Your last 20 logged purchases</div>
+        </div>
+        <div class="tbl-wrap">
+          <table><thead><tr><th>Date</th><th>Driver</th><th>Description</th><th class="td-right">Gas</th><th class="td-right">Food</th><th class="td-right">Total</th><th></th></tr></thead>
+          <tbody id="recentBody"></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- CALCULATOR -->
+    <div id="sec-calculator" class="section">
+      <div class="page-header">
+        <div class="page-title">Route Calculator</div>
+        <div class="page-sub">Estimate cost for any route · $0.22/mile + food</div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Cost estimator</div></div>
+          <div class="form-group" style="margin-bottom:12px">
+            <label>Round-trip miles</label>
+            <input type="number" id="calc-miles" placeholder="e.g. 230" oninput="calcRoute()">
+          </div>
+          <div class="form-group" style="margin-bottom:12px">
+            <label>Food allowance ($)</label>
+            <input type="number" id="calc-food" placeholder="4.52" value="4.52" oninput="calcRoute()">
+          </div>
+          <div class="calc-result" id="calcResult">
+            <div class="calc-row"><span style="color:var(--muted)">Gas ($0.22/mi)</span><span class="gas-val" id="calc-fuel-out">—</span></div>
+            <div class="calc-row"><span style="color:var(--muted)">Food allowance</span><span class="food-val" id="calc-food-out">—</span></div>
+            <div class="calc-row"><span>Total route cost</span><span id="calc-total-out" style="color:var(--accent)">—</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Montana route reference</div></div>
+          <div class="tbl-wrap">
+            <table><thead><tr><th>Route</th><th class="td-right">Miles</th><th class="td-right">Est. cost</th></tr></thead>
+            <tbody>
+              <tr><td>Kalispell ⇄ Helena</td><td class="td-right">230</td><td class="td-right gas-val">$55.60</td></tr>
+              <tr><td>Bozeman ⇄ Helena</td><td class="td-right">200</td><td class="td-right gas-val">$44.00</td></tr>
+              <tr><td>Bozeman ⇄ Missoula</td><td class="td-right">400</td><td class="td-right gas-val">$88.00</td></tr>
+              <tr><td>Bozeman ⇄ Hamilton</td><td class="td-right">450</td><td class="td-right gas-val">$99.00</td></tr>
+              <tr><td>Bozeman ⇄ Billings</td><td class="td-right">280</td><td class="td-right gas-val">$61.60</td></tr>
+              <tr><td>Kalispell locals</td><td class="td-right">125</td><td class="td-right gas-val">$27.50</td></tr>
+              <tr><td>Bozeman ⇄ Belgrade</td><td class="td-right">35</td><td class="td-right gas-val">$7.70</td></tr>
+              <tr><td>Bozeman ⇄ Four Corners</td><td class="td-right">30</td><td class="td-right gas-val">$6.60</td></tr>
+            </tbody></table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<div class="toast" id="toast">✓ Entry saved!</div>
+
+<script>
+// ─── DATA ────────────────────────────────────────────────────────────────────
+const SEED = [
+  {id:1,date:'2026-02-12',driver:'TR',desc:'Gas + allowances',gas:40.01,food:14.47,van:''},
+  {id:2,date:'2026-02-10',driver:'TR',desc:'Gas',gas:37.07,food:0,van:''},
+  {id:3,date:'2026-02-18',driver:'HM',desc:'Gas x3 + food',gas:116.12,food:15.44,van:''},
+  {id:4,date:'2026-02-18',driver:'EM',desc:'Gas + food',gas:43.58,food:22.15,van:''},
+  {id:5,date:'2026-02-19',driver:'HM',desc:'Gas x2 + food x2',gas:84.56,food:16.72,van:''},
+  {id:6,date:'2026-02-20',driver:'EM',desc:'Gas',gas:51.26,food:0,van:''},
+  {id:7,date:'2026-02-20',driver:'HM',desc:'Food',gas:0,food:9.47,van:''},
+  {id:8,date:'2026-02-20',driver:'HB',desc:'Gas',gas:54.21,food:0,van:''},
+  {id:9,date:'2026-02-23',driver:'HM',desc:'Food',gas:0,food:9.37,van:''},
+  {id:10,date:'2026-02-23',driver:'EM',desc:'Gas x3 + food x2',gas:95.23,food:12.17,van:''},
+  {id:11,date:'2026-02-24',driver:'HM',desc:'Gas + food x2',gas:49.30,food:15.23,van:''},
+  {id:12,date:'2026-02-24',driver:'EM',desc:'Gas',gas:18.93,food:0,van:''},
+  {id:13,date:'2026-02-25',driver:'HM',desc:'Gas x2 + food x2',gas:90.86,food:20.74,van:''},
+  {id:14,date:'2026-02-25',driver:'EM',desc:'Gas x3 + food x2',gas:127.21,food:12.15,van:''},
+  {id:15,date:'2026-02-25',driver:'TH',desc:'Gas + food x2',gas:31.71,food:15.98,van:''},
+  {id:16,date:'2026-02-26',driver:'HM',desc:'Gas + food x2',gas:58.74,food:27.14,van:''},
+  {id:17,date:'2026-02-27',driver:'HM',desc:'Food',gas:0,food:12.65,van:''},
+  {id:18,date:'2026-03-02',driver:'HM',desc:'Gas + food x2',gas:40.12,food:17.95,van:''},
+  {id:19,date:'2026-03-02',driver:'EM',desc:'Gas x3 + food x2',gas:97.27,food:21.42,van:''},
+  {id:20,date:'2026-03-03',driver:'HM',desc:'Gas + food x2',gas:40.52,food:10.05,van:''},
+  {id:21,date:'2026-03-03',driver:'EM',desc:'Gas + food',gas:51.62,food:24.37,van:''},
+  {id:22,date:'2026-03-04',driver:'HM',desc:'Gas x2 + food x2',gas:92.86,food:18.81,van:''},
+  {id:23,date:'2026-03-04',driver:'EM',desc:'Gas x3 + food',gas:103.88,food:4.18,van:''},
+  {id:24,date:'2026-03-04',driver:'HB',desc:'Gas',gas:38.28,food:0,van:''},
+  {id:25,date:'2026-03-05',driver:'HM',desc:'Gas x2 + food x2',gas:68.42,food:12.86,van:''},
+  {id:26,date:'2026-03-05',driver:'TH',desc:'Gas',gas:42.71,food:0,van:''},
+  {id:27,date:'2026-03-05',driver:'HB',desc:'Gas',gas:43.26,food:0,van:''},
+  {id:28,date:'2026-03-06',driver:'HM',desc:'Food',gas:0,food:10.77,van:''},
+  {id:29,date:'2026-03-09',driver:'EM',desc:'Gas + food',gas:39.10,food:9.20,van:''},
+  {id:30,date:'2026-03-10',driver:'HM',desc:'Gas x2 + food x3',gas:76.64,food:29.83,van:''},
+  {id:31,date:'2026-03-10',driver:'TH',desc:'Gas + food',gas:67.68,food:12.00,van:''},
+  {id:32,date:'2026-03-11',driver:'HM',desc:'Gas x3 + food x2',gas:128.58,food:17.72,van:''},
+  {id:33,date:'2026-03-11',driver:'EM',desc:'Gas x2 + food',gas:36.32,food:10.08,van:''},
+  {id:34,date:'2026-03-11',driver:'TH',desc:'Gas + food',gas:34.09,food:12.35,van:''},
+  {id:35,date:'2026-03-12',driver:'HM',desc:'Gas + food x2',gas:36.08,food:14.94,van:''},
+  {id:36,date:'2026-03-13',driver:'HM',desc:'Food',gas:0,food:15.52,van:''},
+  {id:37,date:'2026-03-16',driver:'EM',desc:'Gas x2',gas:69.53,food:0,van:''},
+  {id:38,date:'2026-03-16',driver:'TH',desc:'Gas + food x2',gas:62.21,food:18.84,van:''},
+  {id:39,date:'2026-03-17',driver:'HM',desc:'Gas x2 + food x2',gas:75.62,food:15.35,van:''},
+  {id:40,date:'2026-03-18',driver:'HM',desc:'Gas x2 + food x2',gas:84.70,food:14.82,van:''},
+  {id:41,date:'2026-03-18',driver:'EM',desc:'Gas x3 + food',gas:118.77,food:3.78,van:''},
+  {id:42,date:'2026-03-18',driver:'TH',desc:'Food',gas:0,food:3.00,van:''},
+  {id:43,date:'2026-03-19',driver:'HM',desc:'Gas + food x2',gas:48.16,food:8.86,van:''},
+  {id:44,date:'2026-03-19',driver:'TH',desc:'Food x2',gas:0,food:22.07,van:''},
+  {id:45,date:'2026-03-20',driver:'HM',desc:'Gas + food',gas:62.04,food:3.69,van:''},
+  {id:46,date:'2026-03-20',driver:'EM',desc:'Gas + food',gas:63.62,food:15.50,van:''},
+  {id:47,date:'2026-03-20',driver:'TH',desc:'Gas',gas:47.62,food:0,van:''},
+  {id:48,date:'2026-03-23',driver:'HM',desc:'Gas + food x2',gas:47.32,food:14.06,van:''},
+  {id:49,date:'2026-03-23',driver:'EM',desc:'Gas x2 + food x3',gas:90.58,food:13.24,van:''},
+  {id:50,date:'2026-03-24',driver:'HM',desc:'Gas + food',gas:25.56,food:10.27,van:''},
+  {id:51,date:'2026-03-24',driver:'TH',desc:'Gas',gas:20.00,food:0,van:''},
+  {id:52,date:'2026-03-24',driver:'HB',desc:'Gas',gas:48.75,food:0,van:''},
+  {id:53,date:'2026-03-25',driver:'HM',desc:'Gas x3 + food x2',gas:113.51,food:19.20,van:''},
+  {id:54,date:'2026-03-25',driver:'EM',desc:'Gas x2 + food x2',gas:131.89,food:13.07,van:''},
+  {id:55,date:'2026-03-25',driver:'TH',desc:'Gas',gas:63.62,food:0,van:''},
+  {id:56,date:'2026-03-25',driver:'HB',desc:'Gas x2',gas:96.65,food:0,van:''},
+  {id:57,date:'2026-03-26',driver:'HM',desc:'Gas + food x2',gas:52.72,food:14.75,van:''},
+  {id:58,date:'2026-03-26',driver:'EM',desc:'Gas + food',gas:30.41,food:12.58,van:''},
+  {id:59,date:'2026-03-26',driver:'TH',desc:'Gas',gas:20.00,food:0,van:''},
+  {id:60,date:'2026-03-26',driver:'HB',desc:'Gas',gas:48.06,food:0,van:''},
+  {id:61,date:'2026-03-27',driver:'HM',desc:'Food x2',gas:0,food:17.94,van:''},
+  {id:62,date:'2026-03-30',driver:'HM',desc:'Gas + food x3',gas:38.24,food:13.45,van:''},
+  {id:63,date:'2026-03-30',driver:'EM',desc:'Gas x2 + food x2',gas:76.00,food:12.48,van:''},
+  {id:64,date:'2026-03-30',driver:'TH',desc:'Gas + food',gas:20.01,food:35.00,van:''},
+  {id:65,date:'2026-03-31',driver:'HM',desc:'Gas x3 + food x3',gas:104.84,food:23.20,van:''},
+  {id:66,date:'2026-03-31',driver:'EM',desc:'Food',gas:0,food:14.50,van:''},
+  {id:67,date:'2026-03-31',driver:'TH',desc:'Gas',gas:44.16,food:0,van:''},
+  {id:68,date:'2026-04-01',driver:'HM',desc:'Gas + food',gas:30.00,food:17.48,van:''},
+  {id:69,date:'2026-04-01',driver:'EM',desc:'Gas x2',gas:137.87,food:0,van:''},
+  {id:70,date:'2026-04-01',driver:'TH',desc:'Gas',gas:28.35,food:0,van:''},
+  {id:71,date:'2026-04-02',driver:'HM',desc:'Gas + food x2',gas:28.14,food:16.65,van:''},
+  {id:72,date:'2026-04-02',driver:'EM',desc:'Food',gas:0,food:16.50,van:''},
+  {id:73,date:'2026-04-02',driver:'TH',desc:'Gas',gas:44.57,food:0,van:''},
+  {id:74,date:'2026-04-03',driver:'HM',desc:'Gas + food x2',gas:79.70,food:18.14,van:''},
+  {id:75,date:'2026-04-06',driver:'HM',desc:'Gas + food x2',gas:50.18,food:18.05,van:''},
+  {id:76,date:'2026-04-06',driver:'EM',desc:'Gas x2 + food',gas:165.94,food:5.75,van:''},
+  {id:77,date:'2026-04-06',driver:'HB',desc:'Gas',gas:80.79,food:0,van:''},
+  {id:78,date:'2026-04-06',driver:'EL',desc:'Gas',gas:48.02,food:0,van:''},
+  {id:79,date:'2026-04-07',driver:'HM',desc:'Gas + food x2',gas:52.38,food:16.45,van:''},
+  {id:80,date:'2026-04-07',driver:'TR',desc:'Gas',gas:59.29,food:0,van:''},
+  {id:81,date:'2026-04-08',driver:'HM',desc:'Gas x2 + food x2',gas:125.18,food:14.64,van:''},
+  {id:82,date:'2026-04-08',driver:'EM',desc:'Gas',gas:40.00,food:0,van:''},
+  {id:83,date:'2026-04-08',driver:'TR',desc:'Gas x2 + food',gas:23.96,food:3.99,van:''},
+  {id:84,date:'2026-04-09',driver:'HM',desc:'Gas + food x2',gas:62.18,food:18.15,van:''},
+  {id:85,date:'2026-04-09',driver:'EM',desc:'Gas',gas:68.02,food:0,van:''},
+  {id:86,date:'2026-04-09',driver:'TR',desc:'Gas',gas:46.27,food:0,van:''},
+  {id:87,date:'2026-04-10',driver:'HM',desc:'Food',gas:0,food:15.79,van:''},
+  {id:88,date:'2026-04-10',driver:'HB',desc:'Gas x3',gas:182.05,food:0,van:''},
+  {id:89,date:'2026-04-13',driver:'HM',desc:'Gas + food x2',gas:52.26,food:19.44,van:''},
+  {id:90,date:'2026-04-13',driver:'EM',desc:'Gas x2 + food',gas:103.71,food:11.40,van:''},
+  {id:91,date:'2026-04-14',driver:'HM',desc:'Gas + food x2',gas:52.62,food:19.74,van:''},
+  {id:92,date:'2026-04-14',driver:'EM',desc:'Gas',gas:41.70,food:0,van:''},
+  {id:93,date:'2026-04-14',driver:'HB',desc:'Gas',gas:46.18,food:0,van:''},
+  {id:94,date:'2026-04-14',driver:'TH',desc:'Gas',gas:22.24,food:0,van:''},
+  {id:95,date:'2026-04-15',driver:'HM',desc:'Gas x3 + food x2',gas:126.07,food:17.65,van:''},
+  {id:96,date:'2026-04-15',driver:'EM',desc:'Gas x2',gas:82.55,food:0,van:''},
+  {id:97,date:'2026-04-16',driver:'HM',desc:'Gas x2 + food x2',gas:100.80,food:18.55,van:''},
+  {id:98,date:'2026-04-16',driver:'TH',desc:'Gas',gas:21.24,food:0,van:''},
+  {id:99,date:'2026-04-17',driver:'HM',desc:'Food + supplies',gas:0,food:20.00,van:''},
+  {id:100,date:'2026-04-20',driver:'HM',desc:'Gas + food x2',gas:54.10,food:14.36,van:''},
+  {id:101,date:'2026-04-20',driver:'EM',desc:'Gas x2',gas:78.77,food:0,van:''},
+  {id:102,date:'2026-04-21',driver:'HM',desc:'Food x2',gas:0,food:9.48,van:''},
+  {id:103,date:'2026-04-21',driver:'TH',desc:'Gas x2 + food',gas:90.26,food:17.00,van:''},
+  {id:104,date:'2026-04-22',driver:'HM',desc:'Gas x2 + food x2',gas:88.42,food:18.65,van:''},
+  {id:105,date:'2026-04-22',driver:'TH',desc:'Gas + food x2',gas:35.98,food:28.52,van:''},
+  {id:106,date:'2026-04-23',driver:'HM',desc:'Gas + food x2',gas:32.08,food:14.05,van:''},
+  {id:107,date:'2026-04-23',driver:'TH',desc:'Gas + food',gas:69.83,food:25.00,van:''},
+  {id:108,date:'2026-04-24',driver:'HM',desc:'Gas + food x2',gas:37.17,food:17.55,van:''},
+  {id:109,date:'2026-04-24',driver:'TH',desc:'Gas',gas:15.40,food:0,van:''},
+  {id:110,date:'2026-04-27',driver:'HM',desc:'Gas + food x2',gas:48.84,food:15.64,van:''},
+  {id:111,date:'2026-04-27',driver:'EM',desc:'Gas + food',gas:55.48,food:6.50,van:''},
+  {id:112,date:'2026-04-27',driver:'TH',desc:'Gas + food',gas:55.18,food:21.00,van:''},
+  {id:113,date:'2026-04-28',driver:'HM',desc:'Gas x2 + food x3',gas:81.70,food:19.33,van:''},
+  {id:114,date:'2026-04-28',driver:'TH',desc:'Gas + food',gas:22.36,food:18.42,van:''},
+  {id:115,date:'2026-04-29',driver:'HM',desc:'Gas + food x2',gas:52.08,food:17.24,van:''},
+  {id:116,date:'2026-04-29',driver:'EM',desc:'Gas x2 + food',gas:116.68,food:10.45,van:''},
+  {id:117,date:'2026-04-29',driver:'TH',desc:'Gas',gas:62.81,food:0,van:''},
+  {id:118,date:'2026-04-30',driver:'HM',desc:'Gas + food',gas:40.36,food:4.90,van:''},
+  {id:119,date:'2026-04-30',driver:'TH',desc:'Food',gas:0,food:21.00,van:''},
+  {id:120,date:'2026-04-30',driver:'HB',desc:'Gas',gas:51.49,food:0,van:''},
+  {id:121,date:'2026-05-01',driver:'HM',desc:'Gas + food x2',gas:30.00,food:8.06,van:''},
+  {id:122,date:'2026-05-04',driver:'TH',desc:'Gas',gas:80.57,food:0,van:''},
+  {id:123,date:'2026-05-05',driver:'HM',desc:'Gas + food',gas:50.40,food:13.97,van:''},
+  {id:124,date:'2026-05-05',driver:'TH',desc:'Food',gas:0,food:25.00,van:''},
+  {id:125,date:'2026-05-06',driver:'HM',desc:'Gas + food x2',gas:57.58,food:19.13,van:''},
+  {id:126,date:'2026-05-06',driver:'EM',desc:'Gas + food',gas:58.03,food:8.50,van:''},
+  {id:127,date:'2026-05-06',driver:'TH',desc:'Gas',gas:91.49,food:0,van:''},
+  {id:128,date:'2026-05-07',driver:'HM',desc:'Food x2',gas:0,food:10.26,van:''},
+  {id:129,date:'2026-05-07',driver:'TH',desc:'Gas x2 + food',gas:151.32,food:16.28,van:''},
+  {id:130,date:'2026-05-08',driver:'EM',desc:'Gas',gas:75.43,food:0,van:''},
+  {id:131,date:'2026-05-08',driver:'HM',desc:'Food + supplies',gas:0,food:20.00,van:''},
+  {id:132,date:'2026-05-11',driver:'HM',desc:'Gas + food x2',gas:72.96,food:25.23,van:''},
+  {id:133,date:'2026-05-11',driver:'EM',desc:'Gas x2',gas:132.33,food:0,van:''},
+  {id:134,date:'2026-05-11',driver:'TH',desc:'Food',gas:0,food:18.00,van:''},
+  {id:135,date:'2026-05-12',driver:'TH',desc:'Gas',gas:41.45,food:0,van:''},
+  {id:136,date:'2026-05-12',driver:'HM',desc:'Food x2',gas:0,food:18.14,van:''},
+];
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let entries = JSON.parse(localStorage.getItem('dbt_entries') || 'null') || SEED;
+let nextId = Math.max(...entries.map(e=>e.id)) + 1;
+let activeWeek = null;
+let activeMonth = 'May 2026';
+let weekChart = null, monthChart = null;
+
+const WEEK_TARGET = 808;
+const MONTH_TARGET = 3500;
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+function fmt(n){ return '$'+Math.abs(n).toFixed(2); }
+function fmtK(n){ return n>=1000?'$'+(n/1000).toFixed(1)+'K':'$'+Math.round(n); }
+function isoWeek(dateStr){
+  const d = new Date(dateStr+'T12:00:00');
+  const day = d.getDay();
+  const mon = new Date(d);
+  mon.setDate(d.getDate() - (day===0?6:day-1));
+  const yr = mon.getFullYear();
+  const wk = Math.ceil(((mon - new Date(yr,0,1))/86400000+1)/7);
+  return `${yr}-W${String(wk).padStart(2,'0')}`;
+}
+function weekLabel(isoW){
+  const [yr,w] = isoW.split('-W');
+  const jan1 = new Date(parseInt(yr),0,1);
+  const mon = new Date(jan1.getTime() + (parseInt(w)-1)*7*86400000);
+  mon.setDate(mon.getDate() - (mon.getDay()===0?6:mon.getDay()-1));
+  const fri = new Date(mon); fri.setDate(mon.getDate()+4);
+  const mo = d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+  return `${mo(mon)} – ${mo(fri)}`;
+}
+function monthKey(dateStr){ return dateStr.slice(0,7); }
+function monthLabel(mk){
+  const [y,m] = mk.split('-');
+  return new Date(parseInt(y),parseInt(m)-1,1).toLocaleDateString('en-US',{month:'long',year:'numeric'});
+}
+function fmtDate(dateStr){
+  const d = new Date(dateStr+'T12:00:00');
+  return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+}
+
+function groupBy(arr, fn){
+  return arr.reduce((acc,x)=>{ const k=fn(x); (acc[k]=acc[k]||[]).push(x); return acc; },{});
+}
+
+function aggEntries(arr){
+  return arr.reduce((a,e)=>({gas:a.gas+(e.gas||0), food:a.food+(e.food||0), count:a.count+1}),{gas:0,food:0,count:0});
+}
+
+function saveEntries(){ localStorage.setItem('dbt_entries', JSON.stringify(entries)); }
+
+// ─── GAUGE ───────────────────────────────────────────────────────────────────
+function updateGauge(arcId,pctId,amtId,lblId,total,target){
+  const pct = Math.min(total/target,1.5);
+  const offset = 283*(1-Math.min(pct,1));
+  const arc = document.getElementById(arcId);
+  if(!arc) return;
+  arc.setAttribute('stroke-dashoffset', offset.toFixed(1));
+  arc.setAttribute('stroke', pct>1?'#ff5252':pct>0.85?'#f5a623':'#2ecc8a');
+  document.getElementById(pctId).textContent = Math.round(Math.min(total/target,9.99)*100)+'%';
+  document.getElementById(amtId).textContent = fmt(total).replace('$','')+' / $'+target.toLocaleString();
+  const diff = target-total;
+  const lbl = document.getElementById(lblId);
+  lbl.textContent = diff>=0 ? fmt(diff)+' under target' : fmt(-diff)+' over target';
+  lbl.style.color = diff>=0?'var(--accent2)':'var(--danger)';
+}
+
+// ─── CHART DEFAULTS ──────────────────────────────────────────────────────────
+const GC = { grid:'rgba(255,255,255,0.06)', tick:'#7a8099' };
+
+function barOpts(horiz=false){
+  return {
+    responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{ stacked:!horiz, grid:horiz?{color:GC.grid}:{display:false}, ticks:{color:GC.tick, callback:horiz?v=>'$'+v:undefined} },
+      y:{ stacked:!horiz, grid:horiz?{display:false}:{color:GC.grid}, ticks:{color:GC.tick, callback:horiz?undefined:v=>fmtK(v)} }
+    }
+  };
+}
+
+// ─── NAVIGATION ──────────────────────────────────────────────────────────────
+function goto(id, el){
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('sec-'+id).classList.add('active');
+  if(el) el.classList.add('active');
+  renderSection(id);
+}
+
+function renderSection(id){
+  if(id==='weekly') renderWeekly();
+  else if(id==='monthly') renderMonthly();
+  else if(id==='alltime') renderAllTime();
+  else if(id==='drivers') renderDrivers();
+  else if(id==='entry') renderRecent();
+  else if(id==='maintenance') renderMaintChart();
+}
+
+// ─── COMPUTED DATA ────────────────────────────────────────────────────────────
+function getWeeks(){
+  const byWeek = groupBy(entries, e=>isoWeek(e.date));
+  return Object.keys(byWeek).sort();
+}
+function getMonths(){
+  const byMonth = groupBy(entries, e=>monthKey(e.date));
+  return Object.keys(byMonth).sort();
+}
+function weekEntries(isoW){ return entries.filter(e=>isoWeek(e.date)===isoW); }
+function monthEntries(mk){ return entries.filter(e=>monthKey(e.date)===mk); }
+
+// ─── WEEKLY ──────────────────────────────────────────────────────────────────
+function renderWeekly(){
+  const weeks = getWeeks();
+  if(!activeWeek || !weeks.includes(activeWeek)) activeWeek = weeks[weeks.length-1];
+
+  // Buttons
+  const c = document.getElementById('weekBtns');
+  c.innerHTML = weeks.map(w=>`<button class="sel-btn${w===activeWeek?' active':''}" onclick="selectWeek('${w}')">${weekLabel(w)}</button>`).join('');
+
+  const arr = weekEntries(activeWeek);
+  const agg = aggEntries(arr);
+  const total = agg.gas+agg.food;
+
+  // KPIs
+  const diff = WEEK_TARGET - total;
+  document.getElementById('weekKpis').innerHTML = `
+    <div class="kpi${total>WEEK_TARGET?' danger':' green'}"><div class="kpi-label">Total spend</div><div class="kpi-val">${fmtK(total)}</div></div>
+    <div class="kpi"><div class="kpi-label">Gas</div><div class="kpi-val">${fmtK(agg.gas)}</div><div class="kpi-sub">${Math.round(agg.gas/Math.max(total,1)*100)}% of total</div></div>
+    <div class="kpi"><div class="kpi-label">Food/Allow.</div><div class="kpi-val">${fmtK(agg.food)}</div><div class="kpi-sub">${Math.round(agg.food/Math.max(total,1)*100)}% of total</div></div>
+    <div class="kpi${diff<0?' danger':' green'}"><div class="kpi-label">vs $808 target</div><div class="kpi-val">${diff>=0?'-'+fmt(diff):'+'+fmt(-diff)}</div><div class="kpi-sub ${diff>=0?'up':'down'}">${diff>=0?'under budget':'over budget'}</div></div>`;
+
+  updateGauge('weekGaugeArc','weekGaugePct','weekGaugeAmt','weekGaugeLbl',total,WEEK_TARGET);
+
+  // Driver chart
+  const byDriver = groupBy(arr, e=>e.driver);
+  const drivers = Object.keys(byDriver).sort();
+  const gasD = drivers.map(d=>byDriver[d].reduce((s,e)=>s+e.gas,0));
+  const foodD = drivers.map(d=>byDriver[d].reduce((s,e)=>s+e.food,0));
+  if(weekChart) weekChart.destroy();
+  weekChart = new Chart(document.getElementById('weekDriverChart'),{
+    type:'bar', data:{labels:drivers,datasets:[
+      {label:'Gas',data:gasD,backgroundColor:'#4f8eff',stack:'a'},
+      {label:'Food',data:foodD,backgroundColor:'#2ecc8a',stack:'a'}
+    ]}, options:barOpts()
+  });
+
+  document.getElementById('weekChartTitle').textContent = 'Drivers — '+weekLabel(activeWeek);
+  document.getElementById('weekTableDesc').textContent = arr.length+' entries for '+weekLabel(activeWeek);
+
+  // Table
+  const sorted = [...arr].sort((a,b)=>b.date.localeCompare(a.date));
+  document.getElementById('weekTableBody').innerHTML = sorted.map(e=>`
+    <tr>
+      <td>${fmtDate(e.date)}</td>
+      <td><span class="badge">${e.driver}</span></td>
+      <td style="color:var(--muted);font-size:11px">${e.desc}</td>
+      <td class="td-right gas-val">${e.gas>0?fmt(e.gas):'—'}</td>
+      <td class="td-right food-val">${e.food>0?fmt(e.food):'—'}</td>
+      <td class="td-right total-val">${fmt(e.gas+e.food)}</td>
+      <td><button class="btn btn-danger-ghost" onclick="deleteEntry(${e.id})">×</button></td>
+    </tr>`).join('');
+}
+
+function selectWeek(w){ activeWeek=w; renderWeekly(); }
+
+// ─── MONTHLY ─────────────────────────────────────────────────────────────────
+function renderMonthly(){
+  const months = getMonths();
+  if(!months.includes(activeMonth.replace(' ','').replace(/[a-z]+/,m=>months[0]))) {
+    // find matching
+    const found = months.find(mk=>monthLabel(mk)===activeMonth);
+    if(!found) activeMonth = months[months.length-1];
+    else activeMonth = found;
+  }
+  // normalize activeMonth to mk format
+  let activeMk = months.find(mk=>monthLabel(mk)===activeMonth) || months[months.length-1];
+
+  const c = document.getElementById('monthBtns');
+  c.innerHTML = months.map(mk=>`<button class="sel-btn${mk===activeMk?' active':''}" onclick="selectMonth('${mk}')">${monthLabel(mk)}</button>`).join('');
+
+  const arr = monthEntries(activeMk);
+  const agg = aggEntries(arr);
+  const total = agg.gas+agg.food;
+  const diff = MONTH_TARGET - total;
+
+  document.getElementById('monthKpis').innerHTML = `
+    <div class="kpi${total>MONTH_TARGET?' danger':' green'}"><div class="kpi-label">Total spend</div><div class="kpi-val">${fmtK(total)}</div></div>
+    <div class="kpi"><div class="kpi-label">Gas</div><div class="kpi-val">${fmtK(agg.gas)}</div></div>
+    <div class="kpi"><div class="kpi-label">Food/Allow.</div><div class="kpi-val">${fmtK(agg.food)}</div></div>
+    <div class="kpi${diff<0?' danger':' green'}"><div class="kpi-label">vs $3,500 target</div><div class="kpi-val">${diff>=0?'-'+fmt(diff):'+'+fmt(-diff)}</div><div class="kpi-sub ${diff>=0?'up':'down'}">${diff>=0?'under':'over'} budget</div></div>`;
+
+  updateGauge('monthGaugeArc','monthGaugePct','monthGaugeAmt','monthGaugeLbl',total,MONTH_TARGET);
+  document.getElementById('monthChartTitle').textContent = 'Drivers — '+monthLabel(activeMk);
+
+  // Driver chart
+  const byDriver = groupBy(arr, e=>e.driver);
+  const drivers = Object.keys(byDriver).sort();
+  if(monthChart) monthChart.destroy();
+  monthChart = new Chart(document.getElementById('monthDriverChart'),{
+    type:'bar', data:{labels:drivers,datasets:[
+      {label:'Gas',data:drivers.map(d=>byDriver[d].reduce((s,e)=>s+e.gas,0)),backgroundColor:'#4f8eff',stack:'a'},
+      {label:'Food',data:drivers.map(d=>byDriver[d].reduce((s,e)=>s+e.food,0)),backgroundColor:'#2ecc8a',stack:'a'}
+    ]}, options:barOpts()
+  });
+
+  // Weekly breakdown
+  const byWeek = groupBy(arr, e=>isoWeek(e.date));
+  const wks = Object.keys(byWeek).sort();
+  document.getElementById('monthWeekBody').innerHTML = wks.map(w=>{
+    const wa = aggEntries(byWeek[w]);
+    const wt = wa.gas+wa.food;
+    const wd = WEEK_TARGET-wt;
+    return `<tr>
+      <td style="font-size:11px">${weekLabel(w)}</td>
+      <td class="td-right gas-val">${fmt(wa.gas)}</td>
+      <td class="td-right food-val">${fmt(wa.food)}</td>
+      <td class="td-right total-val">${fmt(wt)}</td>
+      <td class="td-right"><span class="${wd>=0?'under':'over'}">${wd>=0?'-'+fmt(wd):'+'+fmt(-wd)}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function selectMonth(mk){ activeMonth = monthLabel(mk); renderMonthly(); }
+
+// ─── ALL TIME ─────────────────────────────────────────────────────────────────
+function renderAllTime(){
+  const months = getMonths();
+  const monthData = months.map(mk=>{ const a=aggEntries(monthEntries(mk)); return {...a,mk,total:a.gas+a.food,label:monthLabel(mk)}; });
+  const totalAll = monthData.reduce((s,m)=>s+m.total,0);
+  const avgM = monthData.length>0?(monthData.reduce((s,m)=>s+m.total,0)/monthData.length):0;
+  const maxM = Math.max(...monthData.map(m=>m.total));
+  const maxMLabel = (monthData.find(m=>m.total===maxM)||{}).label||'';
+
+  document.getElementById('alltimeKpis').innerHTML = `
+    <div class="kpi"><div class="kpi-label">Total all time</div><div class="kpi-val">${fmtK(totalAll)}</div></div>
+    <div class="kpi"><div class="kpi-label">Avg monthly</div><div class="kpi-val">${fmtK(avgM)}</div></div>
+    <div class="kpi danger"><div class="kpi-label">Highest month</div><div class="kpi-val">${fmtK(maxM)}</div><div class="kpi-sub">${maxMLabel}</div></div>
+    <div class="kpi"><div class="kpi-label">Months tracked</div><div class="kpi-val">${monthData.length}</div></div>`;
+
+  // History chart
+  const hc = document.getElementById('historyChart');
+  if(hc._chart) hc._chart.destroy();
+  hc._chart = new Chart(hc,{type:'bar', data:{
+    labels:monthData.map(m=>m.label),
+    datasets:[
+      {label:'Gas',data:monthData.map(m=>m.gas),backgroundColor:'#4f8eff',stack:'a'},
+      {label:'Food',data:monthData.map(m=>m.food),backgroundColor:'#2ecc8a',stack:'a'},
+      {label:'Target',data:monthData.map(()=>MONTH_TARGET),type:'line',borderColor:'#f5a623',borderDash:[5,5],borderWidth:2,pointRadius:0,fill:false,stack:undefined}
+    ]
+  }, options:{...barOpts(), plugins:{legend:{display:false}}}});
+
+  // Weekly chart
+  const weeks = getWeeks();
+  const weekData = weeks.map(w=>{ const a=aggEntries(weekEntries(w)); return {w,total:a.gas+a.food,label:weekLabel(w).split('–')[0].trim()}; });
+  const awc = document.getElementById('allWeeklyChart');
+  if(awc._chart) awc._chart.destroy();
+  awc._chart = new Chart(awc,{type:'line', data:{
+    labels:weekData.map(w=>w.label),
+    datasets:[
+      {label:'Weekly total',data:weekData.map(w=>w.total),borderColor:'#4f8eff',backgroundColor:'rgba(79,142,255,0.08)',fill:true,tension:0.3,pointRadius:3,borderWidth:2},
+      {label:'Target',data:weekData.map(()=>WEEK_TARGET),borderColor:'#f5a623',borderDash:[5,5],borderWidth:1.5,pointRadius:0,fill:false}
+    ]
+  }, options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{
+    x:{grid:{display:false},ticks:{color:GC.tick,font:{size:10},maxRotation:45}},
+    y:{grid:{color:GC.grid},ticks:{color:GC.tick,callback:v=>fmtK(v)}}
+  }}});
+
+  // Summary table
+  document.getElementById('alltimeBody').innerHTML = monthData.map(m=>{
+    const diff=MONTH_TARGET-m.total;
+    const partial = m.mk===months[months.length-1]&&m.mk===monthKey(new Date().toISOString().slice(0,10));
+    return `<tr>
+      <td>${m.label}${partial?' <span style="font-size:10px;color:var(--muted)">(partial)</span>':''}</td>
+      <td class="td-right gas-val">${fmt(m.gas)}</td>
+      <td class="td-right food-val">${fmt(m.food)}</td>
+      <td class="td-right total-val">${fmt(m.total)}</td>
+      <td class="td-right"><span class="${diff>=0?'under':'over'}">${diff>=0?'-'+fmt(diff):'+'+fmt(-diff)}</span></td>
+      <td class="td-right"><span class="badge ${m.total>MONTH_TARGET?'danger':m.total>MONTH_TARGET*0.85?'warn':'green'}">${m.total>MONTH_TARGET?'Over':'On track'}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+// ─── DRIVERS ──────────────────────────────────────────────────────────────────
+function renderDrivers(){
+  const byDriver = groupBy(entries, e=>e.driver);
+  const drivers = Object.keys(byDriver).sort((a,b)=>{
+    const ta = byDriver[a].reduce((s,e)=>s+e.gas+e.food,0);
+    const tb = byDriver[b].reduce((s,e)=>s+e.gas+e.food,0);
+    return tb-ta;
+  });
+  const totals = drivers.map(d=>{ const a=aggEntries(byDriver[d]); return {...a,driver:d,total:a.gas+a.food}; });
+  const grandTotal = totals.reduce((s,t)=>s+t.total,0);
+  const top = totals[0]||{};
+
+  document.getElementById('driverKpis').innerHTML = `
+    <div class="kpi"><div class="kpi-label">Top spender</div><div class="kpi-val">${top.driver||'—'}</div><div class="kpi-sub">${fmtK(top.total||0)} total</div></div>
+    <div class="kpi"><div class="kpi-label">Total gas</div><div class="kpi-val">${fmtK(totals.reduce((s,t)=>s+t.gas,0))}</div><div class="kpi-sub">${Math.round(totals.reduce((s,t)=>s+t.gas,0)/grandTotal*100)}% of spend</div></div>
+    <div class="kpi green"><div class="kpi-label">Total food</div><div class="kpi-val">${fmtK(totals.reduce((s,t)=>s+t.food,0))}</div><div class="kpi-sub">${Math.round(totals.reduce((s,t)=>s+t.food,0)/grandTotal*100)}% of spend</div></div>
+    <div class="kpi"><div class="kpi-label">Active drivers</div><div class="kpi-val">${drivers.length}</div></div>`;
+
+  const dc = document.getElementById('driverChart');
+  if(dc._chart) dc._chart.destroy();
+  dc._chart = new Chart(dc,{type:'bar', data:{
+    labels:drivers,
+    datasets:[
+      {label:'Gas',data:totals.map(t=>t.gas),backgroundColor:'#4f8eff',stack:'a'},
+      {label:'Food',data:totals.map(t=>t.food),backgroundColor:'#2ecc8a',stack:'a'}
+    ]
+  }, options:{indexAxis:'y',...barOpts(true)}});
+
+  document.getElementById('driverTableBody').innerHTML = totals.map(t=>`
+    <tr>
+      <td><span class="badge">${t.driver}</span></td>
+      <td class="td-right gas-val">${fmt(t.gas)}</td>
+      <td class="td-right food-val">${fmt(t.food)}</td>
+      <td class="td-right total-val">${fmt(t.total)}</td>
+      <td class="td-right" style="color:var(--muted)">${Math.round(t.total/grandTotal*100)}%</td>
+    </tr>`).join('');
+}
+
+// ─── MAINTENANCE CHART ────────────────────────────────────────────────────────
+function renderMaintChart(){
+  const mc = document.getElementById('maintChart');
+  if(mc._chart) mc._chart.destroy();
+  mc._chart = new Chart(mc,{type:'bar', data:{
+    labels:['3500','CRV','New 2500','604 2500'],
+    datasets:[{label:'Cost',data:[1171.51,911.88,629.89,368.00],backgroundColor:['#ff5252','#f5a623','#4f8eff','#2ecc8a']}]
+  }, options:{indexAxis:'y',...barOpts(true)}});
+}
+
+// ─── ENTRY FORM ───────────────────────────────────────────────────────────────
+function submitEntry(){
+  const date = document.getElementById('f-date').value;
+  const driver = document.getElementById('f-driver').value;
+  const gas = parseFloat(document.getElementById('f-gas').value)||0;
+  const food = parseFloat(document.getElementById('f-food').value)||0;
+  const van = document.getElementById('f-van').value;
+  const desc = document.getElementById('f-desc').value.trim();
+
+  if(!date){ alert('Please enter a purchase date.'); return; }
+  if(!driver){ alert('Please select a driver.'); return; }
+  if(!desc){ alert('Please enter a description.'); return; }
+  if(gas===0 && food===0){ alert('Please enter at least a gas or food amount.'); return; }
+
+  const entry = { id: nextId++, date, driver, desc, gas, food, van };
+  entries.unshift(entry);
+  saveEntries();
+  clearForm();
+  renderRecent();
+  showToast('Entry saved!');
+  document.getElementById('lastUpdated').textContent = 'Last entry: '+fmtDate(date);
+}
+
+function clearForm(){
+  ['f-date','f-gas','f-food','f-desc'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('f-driver').value='';
+  document.getElementById('f-van').value='';
+  document.getElementById('f-cat').value='daily';
+  const today = new Date().toISOString().slice(0,10);
+  document.getElementById('f-date').value = today;
+}
+
+function deleteEntry(id){
+  if(!confirm('Delete this entry?')) return;
+  entries = entries.filter(e=>e.id!==id);
+  saveEntries();
+  renderRecent();
+  renderWeekly();
+}
+
+function renderRecent(){
+  const recent = [...entries].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,20);
+  document.getElementById('recentBody').innerHTML = recent.length===0
+    ? '<tr><td colspan="7" class="empty">No entries yet.</td></tr>'
+    : recent.map(e=>`
+      <tr>
+        <td>${fmtDate(e.date)}</td>
+        <td><span class="badge">${e.driver}</span></td>
+        <td style="color:var(--muted);font-size:11px">${e.desc}</td>
+        <td class="td-right gas-val">${e.gas>0?fmt(e.gas):'—'}</td>
+        <td class="td-right food-val">${e.food>0?fmt(e.food):'—'}</td>
+        <td class="td-right total-val">${fmt(e.gas+e.food)}</td>
+        <td><button class="btn btn-danger-ghost" onclick="deleteEntry(${e.id})">×</button></td>
+      </tr>`).join('');
+}
+
+// ─── CALCULATOR ───────────────────────────────────────────────────────────────
+function calcRoute(){
+  const m = parseFloat(document.getElementById('calc-miles').value)||0;
+  const f = parseFloat(document.getElementById('calc-food').value)||0;
+  const fuel = m*0.22;
+  const total = fuel+f;
+  const r = document.getElementById('calcResult');
+  r.style.display = m>0?'block':'none';
+  document.getElementById('calc-fuel-out').textContent = fmt(fuel);
+  document.getElementById('calc-food-out').textContent = fmt(f);
+  document.getElementById('calc-total-out').textContent = fmt(total);
+}
+
+// ─── TOAST ───────────────────────────────────────────────────────────────────
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = '✓ '+msg;
+  t.style.display='block';
+  setTimeout(()=>t.style.display='none',2500);
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+document.getElementById('f-date').value = new Date().toISOString().slice(0,10);
+renderWeekly();
+</script>
+</body>
+</html>
